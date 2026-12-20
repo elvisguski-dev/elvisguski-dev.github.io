@@ -1,4 +1,4 @@
-const V = 'guski-inv-1';
+const V = 'codi-1';
 const ARQ = ['./', 'index.html', 'estilo.css', 'icone.svg', 'manifest.webmanifest', ...['app', 'util', 'db', 'parse', 'xlsx', 'charts', 'ui', 'contagem', 'exportar', 'analise', 'sigen'].map((n) => `js/${n}.js`)];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(ARQ)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x !== V).map((x) => caches.delete(x)))).then(() => self.clients.claim())); });

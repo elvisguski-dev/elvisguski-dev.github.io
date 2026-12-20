@@ -21,7 +21,7 @@ export async function entrar(email, senha, base = URL0, anon = ANON0) {
 }
 export async function enviar({ id, tipo, titulo, resp, dep, itens }) {
   const rpc = (n, b) => req(s.base, s.anon, '/rest/v1/rpc/' + n, { m: 'POST', b });
-  await rpc('coleta_criar', { p_emp: s.emp, p_id: id, p_tipo: tipo, p_titulo: titulo, p_resp: resp || null, p_dep: dep || null, p_dest: null, p_emails: null, p_obs: 'Enviado pelo Guski Inventário' });
+  await rpc('coleta_criar', { p_emp: s.emp, p_id: id, p_tipo: tipo, p_titulo: titulo, p_resp: resp || null, p_dep: dep || null, p_dest: null, p_emails: null, p_obs: 'Enviado pelo CODI' });
   for (let i = 0; i < itens.length; i += 500) await rpc('coleta_itens_enviar', { p_coleta: id, p_itens: itens.slice(i, i + 500) });
   return rpc('coleta_finalizar', { p_id: id, p_emails: null });
 }

@@ -1,0 +1,1 @@
+{"name":"CODI - Coleta e Organização de Dados de Inventário","short_name":"CODI","description":"Inventário, contagem e coleta de dados com câmera ou leitor.","start_url":"./index.html","scope":"./","display":"standalone","background_color":"#0b2a30","theme_color":"#0b2a30","lang":"pt-BR","icons":[{"src":"icone.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}

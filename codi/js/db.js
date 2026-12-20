@@ -1,5 +1,5 @@
 // Banco local (IndexedDB): tudo fica no aparelho, funciona sem internet.
-const NOME = 'guski-inventario', VERSAO = 1;
+const NOME = 'codi', VERSAO = 1;
 const LOJAS = { inventarios: 'id', leituras: 'id', catalogo: 'codigo', locais: 'id', config: 'k' };
 let _db = null; const memoria = {}; let usaMemoria = false;
 function abrir() {

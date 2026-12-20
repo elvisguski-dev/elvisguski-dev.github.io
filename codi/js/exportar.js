@@ -48,7 +48,7 @@ export async function telaExportar(el) {
   $('#cs', el).onclick = async () => { if (!ok()) return; const { ls } = await carregar(id()); baixar(`${await nome()}.csv`, csvTexto(ls, [['codigo', 'Código'], ['descricao', 'Descrição'], ['serial', 'Serial'], ['mac', 'MAC'], ['qtd', 'Quantidade'], ['local', 'Local']]), 'text/csv'); };
   $('#sg', el).onclick = async () => { if (!ok()) return; baixar(`${await nome()}-sigen.csv`, await csvSigen(id()), 'text/csv'); };
   $('#tx', el).onclick = async () => { if (!ok()) return; const { inv, ls, a } = await carregar(id()); navigator.clipboard?.writeText(textoRelatorio(inv, ls, a)).then(() => toast('Relatório copiado.'), () => toast('Não foi possível copiar.', 'erro')); };
-  $('#bk', el).onclick = async () => baixar(`guski-inventario-backup-${isoDia(Date.now())}.json`, JSON.stringify({ versao: 1, inventarios: await db.todos('inventarios'), leituras: await db.todos('leituras'), catalogo: await db.todos('catalogo'), locais: await db.todos('locais') }), 'application/json');
+  $('#bk', el).onclick = async () => baixar(`codi-backup-${isoDia(Date.now())}.json`, JSON.stringify({ versao: 1, inventarios: await db.todos('inventarios'), leituras: await db.todos('leituras'), catalogo: await db.todos('catalogo'), locais: await db.todos('locais') }), 'application/json');
   $('#rs', el).onchange = async (e) => { try { const j = JSON.parse(await e.target.files[0].text()); for (const k of ['inventarios', 'leituras', 'catalogo', 'locais']) await db.gravarLote(k, j[k] || []); toast('Backup restaurado.'); location.hash = '#/painel'; location.reload(); } catch (er) { toast('Arquivo de backup inválido.', 'erro'); } };
   $('#sgc', el).onclick = () => { if (!ok()) return; conectarSigen(id()); };
 }
@@ -63,7 +63,7 @@ function escolherDeposito(invId, deps) {
   modal('Depósito de destino no SIGEN', `<label class="f"><span>Depósito / unidade</span><select id="dp">${deps.map((x) => `<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select></label><p class="mu">Será criada uma coleta no SIGEN com todas as leituras, pronta para conferir em “Coletor de dados”.</p>`, [{ t: 'Cancelar', s: 1, f: () => sigen.sair() }, { t: 'Enviar', f: async (d) => {
     try {
       const { inv, ls } = await carregar(invId);
-      const j = await sigen.enviar({ id: uuid(), tipo: inv.tipo, titulo: inv.nome, resp: inv.resp, dep: $('#dp', d).value || null, itens: ls.map((l) => ({ id: l.id, produto_id: '', descricao: l.descricao, serial: l.serial || '', mac: l.mac || '', quantidade: l.qtd, unidade: 'un', origem: 'guski-inventario' })) });
+      const j = await sigen.enviar({ id: uuid(), tipo: inv.tipo, titulo: inv.nome, resp: inv.resp, dep: $('#dp', d).value || null, itens: ls.map((l) => ({ id: l.id, produto_id: '', descricao: l.descricao, serial: l.serial || '', mac: l.mac || '', quantidade: l.qtd, unidade: 'un', origem: 'codi' })) });
       toast('Enviado ao SIGEN.' + (j?.nota ? ' Nota ' + j.nota : '')); sigen.sair();
     } catch (er) { toast('Falha no envio: ' + er.message, 'erro'); return false; }
   } }]);
