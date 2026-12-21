@@ -51,7 +51,7 @@ footer{margin-top:64px;padding:24px 0;border-top:1px solid var(--line);color:var
 
 <main class="wrap">
   <h1>Programas prontos para o seu negócio</h1>
-  <p class="lead">Software simples, feito por mim, que roda no seu computador ou no celular. Conheça, peça uma demonstração e teste grátis por 14 dias. As condições eu combino direto com você, sem pressa.</p>
+  <p class="lead">Software simples, feito por mim, que roda no seu computador ou no celular. Conheça, peça uma demonstração e teste grátis por 30 dias. As condições eu combino direto com você, sem pressa.</p>
 
   <h2 id="programas">Programas</h2>
   <div class="grid" id="produtos"></div>
@@ -60,14 +60,14 @@ footer{margin-top:64px;padding:24px 0;border-top:1px solid var(--line);color:var
   <ol class="steps">
     <li><b>Conheça</b> o programa que combina com o seu negócio e veja como ele funciona.</li>
     <li><b>Fale comigo no WhatsApp</b> (a mensagem já vai pronta) e conte o que você precisa.</li>
-    <li><b>Teste grátis por 14 dias</b>: eu envio o link ou o instalador e ajudo na configuração.</li>
+    <li><b>Teste grátis por 30 dias</b>: eu envio o link ou o instalador e ajudo na configuração.</li>
     <li><b>Se fizer sentido</b>, conversamos sobre a continuação. Sem compromisso.</li>
   </ol>
 
   <h2 id="duvidas">Dúvidas</h2>
   <details><summary>Preciso de internet para usar?</summary><p>PetAgenda e PhotoFesta rodam no seu computador e guardam seus dados lá. O PetAgenda Mobile roda no celular, funciona sem internet depois da primeira abertura e guarda os dados no próprio aparelho. A internet só é necessária para o link público de agendamento ou para os convidados enviarem fotos.</p></details>
   <details><summary>O que acontece quando a licença vence?</summary><p>Há 3 dias de tolerância. Depois o programa fica só para consulta: você não perde nenhum dado e volta a usar tudo ao renovar.</p></details>
-  <details><summary>Posso testar antes de pagar?</summary><p>Sim. Todo programa começa com 14 dias de teste. Peça o link pelo WhatsApp.</p></details>
+  <details><summary>Posso testar antes de pagar?</summary><p>Sim. Todo programa começa com 30 dias de teste. Peça o link pelo WhatsApp.</p></details>
   <details><summary>Como continuo usando depois do teste?</summary><p>Chame no WhatsApp e eu explico as condições. A nova chave soma ao tempo que ainda restar.</p></details>
   <details><summary>PetAgenda Mobile e PetAgenda do computador usam os mesmos dados?</summary><p>Não. Cada um guarda os dados no próprio aparelho e eles não sincronizam entre si. O ideal é a recepção usar o computador e a equipe de banho usar o celular, cada um com a sua rotina, ou usar só o Mobile se você trabalha sozinho(a). Faça backup com frequência: no Mobile os dados só existem no celular.</p></details>
   <details><summary>Qual a diferença entre o PetAgenda do computador e o do celular?</summary><p>O PetAgenda do computador inclui o link de agendamento online para os seus clientes. O PetAgenda Mobile é a agenda para quem atende pelo celular. Quem quer os dois pode falar comigo sobre o conjunto.</p></details>
@@ -157,7 +157,7 @@ CONFIG.produtos.forEach(p => {
   card.append(h, d, ul);
 
   const trial = document.createElement("a"); trial.className = "btn primary"; trial.target = "_blank"; trial.rel = "noopener";
-  trial.href = zapUrl(`Olá Elvis! Quero testar o ${p.nome} por 14 dias.`); trial.textContent = "Testar 14 dias grátis";
+  trial.href = zapUrl(`Olá Elvis! Quero testar o ${p.nome} por 30 dias.`); trial.textContent = "Testar 30 dias grátis";
   const info = document.createElement("a"); info.className = "btn"; info.target = "_blank"; info.rel = "noopener";
   info.href = zapUrl(`Olá Elvis! Gostaria de mais informações sobre o ${p.nome}.`); info.textContent = "Pedir informações";
   card.append(trial, info);
