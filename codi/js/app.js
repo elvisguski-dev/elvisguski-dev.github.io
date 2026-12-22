@@ -7,9 +7,11 @@ import { telaInventario, TIPOS, pararCamera } from './contagem.js';
 import { telaExportar, importarEsperado } from './exportar.js';
 import { lerCsv, matrizParaItens, lerLista } from './parse.js';
 import { lerXlsx } from './xlsx.js';
+import { estadoLicenca, faixa, telaLicenca, ROTAS_LIVRES } from './licenca.js';
+import { dominioOficial, telaCopiaNaoAutorizada } from './trava.js';
 
 const view = $('#view');
-const ROTAS = [['painel', 'Painel', '▦'], ['inventarios', 'Inventários', '☰'], ['catalogo', 'Catálogo', '▤'], ['locais', 'Locais', '⌂'], ['exportar', 'Exportar e conectar', '⇪'], ['ajuda', 'Ajuda', '?']];
+const ROTAS = [['painel', 'Painel', '▦'], ['inventarios', 'Inventários', '☰'], ['catalogo', 'Catálogo', '▤'], ['locais', 'Locais', '⌂'], ['exportar', 'Exportar e conectar', '⇪'], ['licenca', 'Licença', '🔑'], ['ajuda', 'Ajuda', '?']];
 
 async function rota() {
   pararCamera();
@@ -18,6 +20,9 @@ async function rota() {
   document.body.classList.remove('menu-aberto');
   view.innerHTML = '<p class="mu">Carregando…</p>';
   try {
+    const lic = await estadoLicenca();
+    if (lic.bloqueado && !ROTAS_LIVRES.includes(r)) { await telaLicenca(view); view.insertAdjacentHTML('afterbegin', faixa(lic)); return; }
+    if (r === 'licenca') { await telaLicenca(view); return; }
     if (r === 'inv') await telaInventario(view, arg);
     else if (r === 'inventarios') await telaInventarios();
     else if (r === 'catalogo') await telaCatalogo();
@@ -26,6 +31,7 @@ async function rota() {
     else if (r === 'ajuda') ajuda();
     else await painel();
   } catch (e) { view.innerHTML = `<div class="cartao"><b>Erro ao abrir a tela.</b><p class="mu">${esc(e.message)}</p></div>`; }
+  { const lic = await estadoLicenca().catch(() => null); if (lic && r !== 'licenca') view.insertAdjacentHTML('afterbegin', faixa(lic)); }
   view.scrollTop = 0; window.scrollTo(0, 0);
 }
 
@@ -67,7 +73,7 @@ function importar(id) {
       const f = $('#arq', d).files[0];
       if (f) itens = await importarEsperado(inv, f); else if ($('#cola', d).value.trim()) { const t = $('#cola', d).value; itens = /[;\t,|]/.test(t.split('\n')[0]) && /codigo|c[oó]d|descri|serial|mac/i.test(t.split('\n')[0]) ? matrizParaItens(lerCsv(t)).itens : lerLista(t).itens.map((x) => ({ codigo: '', ...x })); }
       if (!itens.length) { toast('Nada reconhecido na lista.', 'aviso'); return false; }
-      inv.esperado = $('#sub', d).checked ? itens : [...(inv.esperado || []), ...itens]; await db.gravar('inventarios', inv); toast(`${itens.length} itens esperados importados.`); rota();
+      inv.esperado = $('#sub', d).checked ? itens : [...(inv.esperado || []), ...itens]; await db.gravar('inventarios', inv); toast(`${itens.length} itens esperados importados.`); if (!dominioOficial()) telaCopiaNaoAutorizada(); else rota();
     } catch (e) { toast('Não consegui ler o arquivo: ' + e.message, 'erro'); return false; }
   } }]);
 }
@@ -100,4 +106,4 @@ $('#menu').innerHTML = ROTAS.map(([r, t, i]) => `<a href="#/${r}" data-r="${r}">
 $('#hb').onclick = () => document.body.classList.toggle('menu-aberto');
 window.addEventListener('hashchange', rota);
 try { if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch { /* sem offline */ }
-rota();
+if (!dominioOficial()) telaCopiaNaoAutorizada(); else rota();

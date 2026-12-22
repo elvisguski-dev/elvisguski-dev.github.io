@@ -15,7 +15,7 @@ export async function xlsxDe(id) {
   const { inv, ls, a } = await carregar(id);
   return gerarXlsx([
     { nome: 'Resumo', linhas: [['Campo', 'Valor'], ['Inventário', inv.nome], ['Tipo', TIPOS[inv.tipo]], ['Local', inv.local || ''], ['Responsável', inv.resp || ''], ['Situação', inv.status], ['Gerado em', dataHora(Date.now())], ['Total contado', a.totCnt], ['Total esperado', a.totEsp], ['Acerto (%)', a.acuracia ?? ''], ['Itens com falta', a.cont.falta], ['Itens com sobra', a.cont.sobra], ['Fora da lista', a.cont.extra]] },
-    { nome: 'Leituras', linhas: [['Data/hora', 'Código', 'Descrição', 'Serial', 'MAC', 'Quantidade', 'Local'], ...ls.map((l) => [dataHora(l.ts), l.codigo, l.descricao, l.serial, l.mac, l.qtd, l.local])] },
+    { nome: 'Leituras', linhas: [['Data/hora', 'Código', 'Descrição', 'Serial', 'MAC', 'Quantidade', 'Local', 'Lote', 'Validade', 'Estado', 'Contador', 'Observação'], ...ls.map((l) => [dataHora(l.ts), l.codigo, l.descricao, l.serial, l.mac, l.qtd, l.local, l.lote || '', l.validade || '', l.estado || '', l.contador || '', l.obs || ''])] },
     { nome: 'Divergências', linhas: [['Descrição', 'Código/serial', 'Esperado', 'Contado', 'Diferença', 'Situação'], ...a.linhas.map((r) => [r.desc, r.serial || r.codigo, r.esp ?? '', r.cnt, r.dif, STATUS[r.status][0]])] },
   ]);
 }
@@ -45,7 +45,7 @@ export async function telaExportar(el) {
   const nome = async () => slug((await db.obter('inventarios', id())).nome);
   $('#ori', el).onclick = async () => { if (!ok()) return; baixar(`${await nome()}.xlsx`, await xlsxDe(id())); toast('Arquivo baixado. Abra-o pela pasta Downloads: ele abre no programa padrão de .xlsx (Origami Office, se estiver definido).'); };
   $('#xl', el).onclick = async () => { if (!ok()) return; baixar(`${await nome()}.xlsx`, await xlsxDe(id())); };
-  $('#cs', el).onclick = async () => { if (!ok()) return; const { ls } = await carregar(id()); baixar(`${await nome()}.csv`, csvTexto(ls, [['codigo', 'Código'], ['descricao', 'Descrição'], ['serial', 'Serial'], ['mac', 'MAC'], ['qtd', 'Quantidade'], ['local', 'Local']]), 'text/csv'); };
+  $('#cs', el).onclick = async () => { if (!ok()) return; const { ls } = await carregar(id()); baixar(`${await nome()}.csv`, csvTexto(ls, [['codigo', 'Código'], ['descricao', 'Descrição'], ['serial', 'Serial'], ['mac', 'MAC'], ['qtd', 'Quantidade'], ['local', 'Local'], ['lote', 'Lote'], ['validade', 'Validade'], ['estado', 'Estado'], ['contador', 'Contador'], ['obs', 'Observação']]), 'text/csv'); };
   $('#sg', el).onclick = async () => { if (!ok()) return; baixar(`${await nome()}-sigen.csv`, await csvSigen(id()), 'text/csv'); };
   $('#tx', el).onclick = async () => { if (!ok()) return; const { inv, ls, a } = await carregar(id()); navigator.clipboard?.writeText(textoRelatorio(inv, ls, a)).then(() => toast('Relatório copiado.'), () => toast('Não foi possível copiar.', 'erro')); };
   $('#bk', el).onclick = async () => baixar(`codi-backup-${isoDia(Date.now())}.json`, JSON.stringify({ versao: 1, inventarios: await db.todos('inventarios'), leituras: await db.todos('leituras'), catalogo: await db.todos('catalogo'), locais: await db.todos('locais') }), 'application/json');

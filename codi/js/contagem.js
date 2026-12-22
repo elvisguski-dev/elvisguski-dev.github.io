@@ -11,7 +11,7 @@ let camera = null;
 
 async function acharCatalogo(cod) { const c = await db.obter('catalogo', cod); if (c) return c; return (await db.todos('catalogo')).find((x) => x.ean === cod || x.codigo.toLowerCase() === cod.toLowerCase()); }
 
-export async function registrar(inv, texto, qtd = 1, local = '') {
+export async function registrar(inv, texto, qtd = 1, local = '', extra = {}) {
   const t = String(texto || '').trim(); if (!t) return null;
   const ls = await db.leiturasDe(inv.id);
   let l = { id: uuid(), inv: inv.id, ts: Date.now(), qtd: 1, local: local || inv.local || '', serial: '', mac: '', codigo: '', descricao: '' };
@@ -19,9 +19,10 @@ export async function registrar(inv, texto, qtd = 1, local = '') {
   else {
     const c = await acharCatalogo(t);
     if (c) { l.codigo = c.codigo; l.descricao = c.descricao; l.qtd = qtd > 0 ? qtd : 1; if (c.serial) { l.serial = ''; } }
-    else { const esp = (inv.esperado || []).find((e) => (e.codigo || '').toLowerCase() === t.toLowerCase() && !e.serial && !e.mac); if (esp) { l.codigo = esp.codigo; l.descricao = esp.descricao; l.qtd = qtd > 0 ? qtd : 1; } else { l.serial = t; l.descricao = 'Equipamento (serial)'; const e2 = (inv.esperado || []).find((e) => (e.serial || '').toLowerCase() === t.toLowerCase()); if (e2) { l.descricao = e2.descricao || l.descricao; l.codigo = e2.codigo || ''; } if (ls.some((x) => x.serial.toLowerCase() === t.toLowerCase())) return { dup: true, l }; } }
+    else { const esp = (inv.esperado || []).find((e) => (e.codigo || '').toLowerCase() === t.toLowerCase() && !e.serial && !e.mac); if (esp) { l.codigo = esp.codigo; l.descricao = esp.descricao; l.qtd = qtd > 0 ? qtd : 1; } else if (POR_CODIGO.has(inv.tipo)) { l.codigo = t; l.descricao = 'Item ' + t + ' (sem cadastro)'; l.qtd = qtd > 0 ? qtd : 1; } else { l.serial = t; l.descricao = 'Equipamento (serial)'; const e2 = (inv.esperado || []).find((e) => (e.serial || '').toLowerCase() === t.toLowerCase()); if (e2) { l.descricao = e2.descricao || l.descricao; l.codigo = e2.codigo || ''; } if (ls.some((x) => x.serial.toLowerCase() === t.toLowerCase())) return { dup: true, l }; } }
   }
   const mac = (inv.esperado || []).find((e) => l.mac && e.mac === l.mac); if (mac) { l.descricao = mac.descricao || l.descricao; l.codigo = mac.codigo || ''; }
+  for (const k of ['lote', 'validade', 'estado', 'obs', 'contador']) if (extra[k]) l[k] = String(extra[k]).trim();
   await db.gravar('leituras', l); return { l };
 }
 
@@ -50,7 +51,27 @@ export async function telaInventario(el, id, ir) {
   await desenhar();
 }
 
-export const TIPOS = { inventario: 'Inventário', carga_tecnico: 'Carga do técnico', transferencia: 'Transferência entre unidades' };
+export const TIPOS = {
+  inventario: 'Inventário geral', estoque: 'Estoque / almoxarifado', loja: 'Loja / varejo (gôndola e depósito)', ciclico: 'Contagem cíclica / rotativa',
+  patrimonio: 'Patrimônio / ativo fixo', equipamentos: 'Equipamentos de TI / telecom', ferramentas: 'Ferramentas e EPI', acervo: 'Acervo (biblioteca, arquivo, documentos)',
+  carga_tecnico: 'Carga do técnico', transferencia: 'Transferência entre unidades',
+};
+// Tipos em que um código desconhecido é um item por quantidade (não um serial).
+const POR_CODIGO = new Set(['estoque', 'loja', 'ciclico', 'acervo']);
+export const ESTADOS = ['', 'Bom', 'Regular', 'Ruim', 'Danificado', 'Obsoleto', 'Em manutenção'];
+// Dicas por tipo: o que contar e quais detalhes valem a pena.
+export const DICAS = {
+  inventario: 'Contagem livre: leia códigos, seriais ou MACs. Serve para qualquer coisa.',
+  estoque: 'Leia o código do item e informe a quantidade. Use Lote e Validade para controlar vencimentos.',
+  loja: 'Conte gôndola e depósito como locais diferentes (campo Local). Compare com o saldo do sistema.',
+  ciclico: 'Conte só uma parte do estoque por vez (um corredor ou uma categoria) e repita ao longo do mês.',
+  patrimonio: 'Leia a plaqueta (patrimônio) de cada bem e marque o Estado de conservação.',
+  equipamentos: 'Leia serial ou MAC; seriais repetidos são barrados.',
+  ferramentas: 'Registre quem está com a ferramenta/EPI (campo Responsável pela leitura) e o Estado; para EPI use Validade (CA).',
+  acervo: 'Leia o código de cada livro/pasta/documento; use Observação para anotar localização ou conservação.',
+  carga_tecnico: 'Confira o que o técnico está levando: leia seriais/MACs e quantidades.',
+  transferencia: 'Confira o que sai/chega entre unidades e imprima a nota de transferência.',
+};
 
 export function editar(inv, ok) {
   modal('Editar inventário', `<form>${campo('Nome', 'nome', inv.nome)}${campo('Local / unidade', 'local', inv.local || '')}${campo('Responsável', 'resp', inv.resp || '')}${inv.tipo === 'transferencia' ? campo('Origem', 'origem', inv.origem || '') + campo('Destino', 'destino', inv.destino || '') : ''}</form>`, [{ t: 'Cancelar', s: 1 }, { t: 'Salvar', f: async (d) => { Object.assign(inv, dados(d)); await db.gravar('inventarios', inv); ok(); } }]);
@@ -59,6 +80,8 @@ export function editar(inv, ok) {
 function contar(box, inv, ls, a, redesenhar) {
   const aberto = inv.status === 'aberto';
   box.innerHTML = `${aberto ? `<div class="cartao leitor"><form id="lf"><div class="linha"><input id="cod" placeholder="Leia ou digite serial, MAC ou código e tecle Enter" autocomplete="off" autocapitalize="off" spellcheck="false"><input id="qt" type="number" min="0.001" step="any" value="1" title="Quantidade (para itens por código)"><button class="btn">Registrar</button></div></form>
+      <details class="det"><summary>Detalhes da leitura (lote, validade, estado…)</summary><div class="linha gap"><input id="d-lote" placeholder="Lote"><input id="d-val" type="date" title="Validade"><select id="d-est">${ESTADOS.map((e) => `<option value="${e}">${e || 'Estado…'}</option>`).join('')}</select><input id="d-cont" placeholder="Contador / quem leu" value="${esc(sessionStorage.getItem('codi-cont') || inv.resp || '')}"><input id="d-obs" placeholder="Observação"></div></details>
+      <p class="mu">${esc(DICAS[inv.tipo] || '')}</p>
       <div class="linha gap"><button class="btn sec" id="cam">📷 Câmera</button><button class="btn sec" id="col">Colar lista</button><span class="mu">Leitores Bluetooth/USB funcionam direto: o código chega como teclado.</span></div><div id="camera" hidden><video id="vid" playsinline muted></video><p class="mu" id="camst"></p></div><div id="msg" class="msg" aria-live="polite"></div></div>` : '<p class="mu">Inventário fechado.</p>'}
     <h3>Últimas leituras</h3>${tabelaLeituras(ls.slice(0, 12))}`;
   if (!aberto) return;
@@ -66,7 +89,10 @@ function contar(box, inv, ls, a, redesenhar) {
   const mostrar = (t, tipo) => { msg.className = 'msg ' + tipo; msg.textContent = t; };
   async function processar(v) {
     const q = parseFloat(String($('#qt', box).value).replace(',', '.')) || 1;
-    const r = await registrar(inv, v, q); if (!r) return;
+    const ex = { lote: $('#d-lote', box)?.value, validade: $('#d-val', box)?.value, estado: $('#d-est', box)?.value, obs: $('#d-obs', box)?.value, contador: $('#d-cont', box)?.value };
+    try { sessionStorage.setItem('codi-cont', ex.contador || ''); } catch {}
+    const r = await registrar(inv, v, q, '', ex); if (!r) return;
+    ['#d-lote', '#d-val', '#d-est', '#d-obs'].forEach((k) => { const e = $(k, box); if (e) e.value = ''; });
     if (r.dup) { beep(false); mostrar(`Já lido neste inventário: ${r.l.mac || r.l.serial}`, 'bad'); return; }
     beep(true); mostrar(`✓ ${r.l.descricao}${r.l.serial ? ' · ' + r.l.serial : ''}${r.l.mac ? ' · ' + r.l.mac : ''}${r.l.codigo && !r.l.serial ? ' × ' + fmtN(r.l.qtd) : ''}`, 'ok');
     $('#qt', box).value = 1; await redesenhar(); const c2 = $('#cod'); c2 && c2.focus(); const m2 = $('#msg'); if (m2) { m2.className = 'msg ok'; m2.textContent = `✓ ${r.l.descricao} ${r.l.serial || r.l.mac || ''}`; }
@@ -93,9 +119,10 @@ async function alternarCamera(box, processar) {
 }
 export const pararCamera = () => { camera?.parar(); camera = null; };
 
+export function detalhes(l) { return [l.lote && 'Lote ' + l.lote, l.validade && 'Val. ' + l.validade.split('-').reverse().join('/'), l.estado, l.contador && 'por ' + l.contador, l.obs].filter(Boolean).join(' · '); }
 function tabelaLeituras(ls, acoes = true) {
   if (!ls.length) return '<p class="mu">Nenhuma leitura ainda.</p>';
-  return `<div class="tabela"><table><thead><tr><th>Hora</th><th>Item</th><th>Serial / MAC</th><th>Qtd</th><th>Local</th>${acoes ? '<th></th>' : ''}</tr></thead><tbody>${ls.map((l) => `<tr><td>${esc(hora(l.ts))}</td><td>${esc(l.descricao)}${l.codigo ? ` <small class="mu">${esc(l.codigo)}</small>` : ''}</td><td class="mono">${esc(l.serial || l.mac || '')}</td><td>${fmtN(l.qtd)}</td><td>${esc(l.local)}</td>${acoes ? `<td><button class="ic" data-del="${l.id}" title="Excluir leitura">🗑</button></td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+  return `<div class="tabela"><table><thead><tr><th>Hora</th><th>Item</th><th>Serial / MAC</th><th>Qtd</th><th>Local</th><th>Detalhes</th>${acoes ? '<th></th>' : ''}</tr></thead><tbody>${ls.map((l) => `<tr><td>${esc(hora(l.ts))}</td><td>${esc(l.descricao)}${l.codigo ? ` <small class="mu">${esc(l.codigo)}</small>` : ''}</td><td class="mono">${esc(l.serial || l.mac || '')}</td><td>${fmtN(l.qtd)}</td><td>${esc(l.local)}</td><td class="mu">${esc(detalhes(l))}</td>${acoes ? `<td><button class="ic" data-del="${l.id}" title="Excluir leitura">🗑</button></td>` : ''}</tr>`).join('')}</tbody></table></div>`;
 }
 function ligarExclusao(box, redesenhar) { $$('[data-del]', box).forEach((b) => (b.onclick = async () => { await db.apagar('leituras', b.dataset.del); toast('Leitura excluída.'); redesenhar(); })); }
 
@@ -118,7 +145,7 @@ export function tabelaDif(linhas) {
 
 export function textoRelatorio(inv, ls, a) {
   const por = new Map(); ls.forEach((l) => { const k = l.descricao; const r = por.get(k) || { q: 0, s: [] }; r.q += l.qtd; if (l.serial || l.mac) r.s.push(l.serial || l.mac); por.set(k, r); });
-  let t = `${TIPOS[inv.tipo]}: ${inv.nome}\nLocal: ${inv.local || '-'}${inv.tipo === 'transferencia' ? `\nOrigem: ${inv.origem || '-'}  Destino: ${inv.destino || '-'}` : ''}\nResponsável: ${inv.resp || '-'}\nData: ${dataHora(Date.now())}\nTotal contado: ${fmtN(a.totCnt)}\n\n`;
+  let t = `${TIPOS[inv.tipo]}: ${inv.nome}\nLocal: ${inv.local || '-'}${inv.tipo === 'transferencia' ? `\nOrigem: ${inv.origem || '-'}  Destino: ${inv.destino || '-'}` : ''}\nResponsável: ${inv.resp || '-'}\nData: ${dataHora(Date.now())}\nTotal contado: ${fmtN(a.totCnt)}\n${(() => { const h = new Date().toISOString().slice(0, 10); const v = ls.filter((l) => l.validade && l.validade < h).length, d = ls.filter((l) => /ruim|danific|obsoleto/i.test(l.estado || '')).length; return (v ? `Leituras com validade vencida: ${v}\n` : '') + (d ? `Leituras em estado ruim/danificado: ${d}\n` : ''); })()}\n`;
   for (const [k, r] of por) t += `${k}: ${fmtN(r.q)}\n${r.s.map((x) => '  ' + x).join('\n')}${r.s.length ? '\n' : ''}`;
   return t;
 }
