@@ -9,9 +9,10 @@ import { lerCsv, matrizParaItens, lerLista } from './parse.js';
 import { lerXlsx } from './xlsx.js';
 import { estadoLicenca, faixa, telaLicenca, ROTAS_LIVRES } from './licenca.js';
 import { dominioOficial, telaCopiaNaoAutorizada } from './trava.js';
+import { telaRegras, opcoesRegra } from './regras.js';
 
 const view = $('#view');
-const ROTAS = [['painel', 'Painel', '▦'], ['inventarios', 'Inventários', '☰'], ['catalogo', 'Catálogo', '▤'], ['locais', 'Locais', '⌂'], ['exportar', 'Exportar e conectar', '⇪'], ['licenca', 'Licença', '🔑'], ['ajuda', 'Ajuda', '?']];
+const ROTAS = [['painel', 'Painel', '▦'], ['inventarios', 'Inventários', '☰'], ['catalogo', 'Catálogo', '▤'], ['locais', 'Locais', '⌂'], ['regras', 'Regras de contagem', '✓'], ['exportar', 'Exportar e conectar', '⇪'], ['licenca', 'Licença', '🔑'], ['ajuda', 'Ajuda', '?']];
 
 async function rota() {
   pararCamera();
@@ -27,6 +28,7 @@ async function rota() {
     else if (r === 'inventarios') await telaInventarios();
     else if (r === 'catalogo') await telaCatalogo();
     else if (r === 'locais') await telaLocais();
+    else if (r === 'regras') await telaRegras(view);
     else if (r === 'exportar') await telaExportar(view);
     else if (r === 'ajuda') ajuda();
     else await painel();
@@ -63,7 +65,8 @@ async function telaInventarios() {
 
 async function novoInventario() {
   const locais = await db.todos('locais');
-  modal('Novo inventário', `<form><label class="f"><span>Tipo</span><select name="tipo">${Object.entries(TIPOS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>${campo('Nome', 'nome', 'Inventário ' + dia(Date.now()), 'text', 'required')}<label class="f"><span>Local / unidade</span><input name="local" list="ll" placeholder="ex.: Depósito central"><datalist id="ll">${locais.map((l) => `<option value="${esc(l.nome)}">`).join('')}</datalist></label>${campo('Responsável', 'resp')}${campo('Origem (só transferência)', 'origem')}${campo('Destino (só transferência)', 'destino')}</form>`, [{ t: 'Cancelar', s: 1 }, { t: 'Criar', f: async (d) => { const v = dados(d); if (!v.nome.trim()) return false; const inv = { id: uuid(), ...v, status: 'aberto', criado: Date.now(), esperado: [] }; await db.gravar('inventarios', inv); location.hash = '#/inv/' + inv.id; } }]);
+  const rg = await opcoesRegra('');
+  modal('Novo inventário', `<form><label class="f"><span>Tipo</span><select name="tipo">${Object.entries(TIPOS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>${campo('Nome', 'nome', 'Inventário ' + dia(Date.now()), 'text', 'required')}<label class="f"><span>Local / unidade</span><input name="local" list="ll" placeholder="ex.: Depósito central"><datalist id="ll">${locais.map((l) => `<option value="${esc(l.nome)}">`).join('')}</datalist></label>${campo('Responsável', 'resp')}${rg}${campo('Origem (só transferência)', 'origem')}${campo('Destino (só transferência)', 'destino')}</form>`, [{ t: 'Cancelar', s: 1 }, { t: 'Criar', f: async (d) => { const v = dados(d); if (!v.nome.trim()) return false; const inv = { id: uuid(), ...v, status: 'aberto', criado: Date.now(), esperado: [] }; await db.gravar('inventarios', inv); location.hash = '#/inv/' + inv.id; } }]);
 }
 
 function importar(id) {

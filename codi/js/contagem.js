@@ -5,6 +5,8 @@ import { analisar } from './analise.js';
 import { progresso, rosca } from './charts.js';
 import { modal, confirmar, campo, dados } from './ui.js';
 import { lerLista } from './parse.js';
+import { Pdf } from './pdf.js';
+import { listarRegras, itemNaRegra, opcoesRegra } from './regras.js';
 
 export const STATUS = { ok: ['Conferido', 'ok'], falta: ['Falta', 'bad'], sobra: ['Sobra', 'warn'], extra: ['Fora da lista', 'warn'] };
 let camera = null;
@@ -33,7 +35,9 @@ export async function telaInventario(el, id, ir) {
   async function desenhar() {
     const ls = (await db.leiturasDe(id)).sort((a, b) => b.ts - a.ts);
     const a = analisar(inv, ls);
-    el.innerHTML = `<div class="topo"><div><a href="#/inventarios" class="voltar">← Inventários</a><h1>${esc(inv.nome)}</h1><p class="mu">${esc(TIPOS[inv.tipo])} · ${esc(inv.local || 'sem local')} · ${esc(inv.resp || 'sem responsável')} · <span class="tag ${aberto ? 'ok' : 'mu'}">${aberto ? 'aberto' : 'fechado'}</span></p></div>
+    const regra = inv.regra ? (await listarRegras()).find((x) => x.id === inv.regra) : null;
+    if (regra) { const cat = new Map((await db.todos('catalogo')).map((c) => [c.codigo, c])); a.linhas.forEach((r) => { r.naRegra = r.codigo ? itemNaRegra(regra, cat, r.codigo) : null; }); }
+    el.innerHTML = `<div class="topo"><div><a href="#/inventarios" class="voltar">← Inventários</a><h1>${esc(inv.nome)}</h1><p class="mu">${esc(TIPOS[inv.tipo])} · ${esc(inv.local || 'sem local')} · ${esc(inv.resp || 'sem responsável')} · <span class="tag ${aberto ? 'ok' : 'mu'}">${aberto ? 'aberto' : 'fechado · modo leitura'}</span></p></div>
       <div class="acoes">${aberto ? '<button class="btn sec" id="fechar">Fechar inventário</button>' : '<button class="btn sec" id="reabrir">Reabrir</button>'}<button class="btn sec" id="editar">Editar</button></div></div>
       <div class="kpis"><div class="kpi"><b>${fmtN(a.totCnt)}</b><span>contados</span></div><div class="kpi"><b>${a.totEsp ? fmtN(a.totEsp) : '–'}</b><span>esperados</span></div><div class="kpi"><b>${a.cont.falta}</b><span>com falta</span></div><div class="kpi"><b>${a.cont.sobra + a.cont.extra}</b><span>sobras / fora da lista</span></div><div class="kpi"><b>${a.acuracia == null ? '–' : a.acuracia + '%'}</b><span>acerto</span></div></div>
       ${a.avanco == null ? '' : `<div class="cartao">Avanço da conferência ${progresso(a.avanco)}</div>`}
@@ -46,7 +50,7 @@ export async function telaInventario(el, id, ir) {
     if (aba === 'contar') contar(box, inv, ls, a, desenhar);
     else if (aba === 'dif') divergencias(box, inv, a);
     else if (aba === 'lista') listaLeituras(box, inv, ls, desenhar);
-    else nota(box, inv, ls, a);
+    else nota(box, inv, ls, a, regra);
   }
   await desenhar();
 }
@@ -73,8 +77,9 @@ export const DICAS = {
   transferencia: 'Confira o que sai/chega entre unidades e imprima a nota de transferência.',
 };
 
-export function editar(inv, ok) {
-  modal('Editar inventário', `<form>${campo('Nome', 'nome', inv.nome)}${campo('Local / unidade', 'local', inv.local || '')}${campo('Responsável', 'resp', inv.resp || '')}${inv.tipo === 'transferencia' ? campo('Origem', 'origem', inv.origem || '') + campo('Destino', 'destino', inv.destino || '') : ''}</form>`, [{ t: 'Cancelar', s: 1 }, { t: 'Salvar', f: async (d) => { Object.assign(inv, dados(d)); await db.gravar('inventarios', inv); ok(); } }]);
+export async function editar(inv, ok) {
+  const rg = await opcoesRegra(inv.regra);
+  modal('Editar inventário', `<form>${campo('Nome', 'nome', inv.nome)}${campo('Local / unidade', 'local', inv.local || '')}${campo('Responsável', 'resp', inv.resp || '')}${rg}${inv.tipo === 'transferencia' ? campo('Origem', 'origem', inv.origem || '') + campo('Destino', 'destino', inv.destino || '') : ''}</form>`, [{ t: 'Cancelar', s: 1 }, { t: 'Salvar', f: async (d) => { Object.assign(inv, dados(d)); await db.gravar('inventarios', inv); ok(); } }]);
 }
 
 function contar(box, inv, ls, a, redesenhar) {
@@ -82,8 +87,8 @@ function contar(box, inv, ls, a, redesenhar) {
   box.innerHTML = `${aberto ? `<div class="cartao leitor"><form id="lf"><div class="linha"><input id="cod" placeholder="Leia ou digite serial, MAC ou código e tecle Enter" autocomplete="off" autocapitalize="off" spellcheck="false"><input id="qt" type="number" min="0.001" step="any" value="1" title="Quantidade (para itens por código)"><button class="btn">Registrar</button></div></form>
       <details class="det"><summary>Detalhes da leitura (lote, validade, estado…)</summary><div class="linha gap"><input id="d-lote" placeholder="Lote"><input id="d-val" type="date" title="Validade"><select id="d-est">${ESTADOS.map((e) => `<option value="${e}">${e || 'Estado…'}</option>`).join('')}</select><input id="d-cont" placeholder="Contador / quem leu" value="${esc(sessionStorage.getItem('codi-cont') || inv.resp || '')}"><input id="d-obs" placeholder="Observação"></div></details>
       <p class="mu">${esc(DICAS[inv.tipo] || '')}</p>
-      <div class="linha gap"><button class="btn sec" id="cam">📷 Câmera</button><button class="btn sec" id="col">Colar lista</button><span class="mu">Leitores Bluetooth/USB funcionam direto: o código chega como teclado.</span></div><div id="camera" hidden><video id="vid" playsinline muted></video><p class="mu" id="camst"></p></div><div id="msg" class="msg" aria-live="polite"></div></div>` : '<p class="mu">Inventário fechado.</p>'}
-    <h3>Últimas leituras</h3>${tabelaLeituras(ls.slice(0, 12))}`;
+      <div class="linha gap"><button class="btn sec" id="cam">📷 Câmera</button><button class="btn sec" id="col">Colar lista</button><span class="mu">Leitores Bluetooth/USB funcionam direto: o código chega como teclado.</span></div><div id="camera" hidden><video id="vid" playsinline muted></video><p class="mu" id="camst"></p></div><div id="msg" class="msg" aria-live="polite"></div></div>` : '<div class="cartao"><b>🔒 Modo leitura</b><p class="mu">Este inventário está fechado: dá para ver divergências, leituras e relatório, mas não registrar nem apagar leituras. Use <b>Reabrir</b> para continuar contando.</p></div>'}
+    <h3>Últimas leituras</h3>${tabelaLeituras(ls.slice(0, 12), aberto)}`;
   if (!aberto) return;
   const cod = $('#cod', box), msg = $('#msg', box); cod.focus();
   const mostrar = (t, tipo) => { msg.className = 'msg ' + tipo; msg.textContent = t; };
@@ -127,20 +132,21 @@ function tabelaLeituras(ls, acoes = true) {
 function ligarExclusao(box, redesenhar) { $$('[data-del]', box).forEach((b) => (b.onclick = async () => { await db.apagar('leituras', b.dataset.del); toast('Leitura excluída.'); redesenhar(); })); }
 
 function listaLeituras(box, inv, ls, redesenhar) {
-  box.innerHTML = `<div class="linha"><input id="fb" placeholder="Filtrar por item, serial, MAC…" style="flex:1"></div><div id="tl">${tabelaLeituras(ls)}</div>`;
-  const f = () => { const q = $('#fb', box).value.toLowerCase(); $('#tl', box).innerHTML = tabelaLeituras(ls.filter((l) => `${l.descricao} ${l.codigo} ${l.serial} ${l.mac}`.toLowerCase().includes(q))); ligarExclusao(box, redesenhar); };
+  box.innerHTML = `<div class="linha"><input id="fb" placeholder="Filtrar por item, serial, MAC…" style="flex:1"></div><div id="tl">${tabelaLeituras(ls, inv.status === 'aberto')}</div>`;
+  const f = () => { const q = $('#fb', box).value.toLowerCase(); $('#tl', box).innerHTML = tabelaLeituras(ls.filter((l) => `${l.descricao} ${l.codigo} ${l.serial} ${l.mac}`.toLowerCase().includes(q)), inv.status === 'aberto'); ligarExclusao(box, redesenhar); };
   $('#fb', box).oninput = debounce(f, 120); ligarExclusao(box, redesenhar);
 }
 
 function divergencias(box, inv, a) {
   if (!(inv.esperado || []).length) { box.innerHTML = '<div class="cartao"><b>Sem lista esperada.</b><p class="mu">Importe o saldo do sistema (CSV, XLSX exportado do SIGEN/Origami ou lista colada) em <b>Editar → Importar esperado</b>, na tela Inventários, para ver faltas e sobras.</p></div>' + `<h3>Contagem por item</h3>${tabelaDif(a.linhas)}`; return; }
-  const filtros = ['todos', 'falta', 'sobra', 'extra', 'ok'];
-  box.innerHTML = `<div class="cartao">${rosca([{ r: 'Conferido', v: a.cont.ok, c: 'var(--ok)' }, { r: 'Falta', v: a.cont.falta, c: 'var(--bad)' }, { r: 'Sobra', v: a.cont.sobra, c: 'var(--warn)' }, { r: 'Fora da lista', v: a.cont.extra, c: 'var(--c3)' }], { centro: a.acuracia + '%' })}</div><nav class="abas pq">${filtros.map((f) => `<button data-f="${f}" class="${f === 'todos' ? 'on' : ''}">${f === 'todos' ? 'Todos' : STATUS[f][0]}</button>`).join('')}</nav><div id="td">${tabelaDif(a.linhas)}</div>`;
-  $$('[data-f]', box).forEach((b) => (b.onclick = () => { $$('[data-f]', box).forEach((x) => x.classList.toggle('on', x === b)); $('#td', box).innerHTML = tabelaDif(b.dataset.f === 'todos' ? a.linhas : a.linhas.filter((r) => r.status === b.dataset.f)); }));
+  const filtros = ['todos', 'falta', 'sobra', 'extra', 'ok', ...(a.linhas.some((r) => r.naRegra === false) ? ['fora'] : [])];
+  box.innerHTML = `<div class="cartao">${rosca([{ r: 'Conferido', v: a.cont.ok, c: 'var(--ok)' }, { r: 'Falta', v: a.cont.falta, c: 'var(--bad)' }, { r: 'Sobra', v: a.cont.sobra, c: 'var(--warn)' }, { r: 'Fora da lista', v: a.cont.extra, c: 'var(--c3)' }], { centro: a.acuracia + '%' })}</div><nav class="abas pq">${filtros.map((f) => `<button data-f="${f}" class="${f === 'todos' ? 'on' : ''}">${f === 'todos' ? 'Todos' : f === 'fora' ? 'Fora da regra' : STATUS[f][0]}</button>`).join('')}</nav><div id="td">${tabelaDif(a.linhas)}</div>`;
+  $$('[data-f]', box).forEach((b) => (b.onclick = () => { $$('[data-f]', box).forEach((x) => x.classList.toggle('on', x === b)); $('#td', box).innerHTML = tabelaDif(b.dataset.f === 'todos' ? a.linhas : a.linhas.filter((r) => (b.dataset.f === 'fora' ? r.naRegra === false : r.status === b.dataset.f))); }));
 }
 export function tabelaDif(linhas) {
   if (!linhas.length) return '<p class="mu">Nada para mostrar.</p>';
-  return `<div class="tabela"><table><thead><tr><th>Item</th><th>Código / serial</th><th>Esperado</th><th>Contado</th><th>Diferença</th><th>Situação</th></tr></thead><tbody>${linhas.sort((x, y) => Math.abs(y.dif) - Math.abs(x.dif)).map((r) => `<tr><td>${esc(r.desc)}</td><td class="mono">${esc(r.serial || r.codigo)}</td><td>${r.esp === undefined ? '–' : fmtN(r.esp)}</td><td>${fmtN(r.cnt)}</td><td class="${r.dif < 0 ? 'neg' : r.dif > 0 ? 'pos' : ''}">${r.dif > 0 ? '+' : ''}${fmtN(r.dif)}</td><td><span class="tag ${STATUS[r.status][1]}">${STATUS[r.status][0]}</span></td></tr>`).join('')}</tbody></table></div>`;
+  const cr = linhas.some((r) => r.naRegra !== undefined);
+  return `<div class="tabela"><table><thead><tr><th>Item</th><th>Código / serial</th><th>Esperado</th><th>Contado</th><th>Diferença</th><th>Situação</th>${cr ? '<th>Na regra</th>' : ''}</tr></thead><tbody>${linhas.sort((x, y) => Math.abs(y.dif) - Math.abs(x.dif)).map((r) => `<tr><td>${esc(r.desc)}</td><td class="mono">${esc(r.serial || r.codigo)}</td><td>${r.esp === undefined ? '–' : fmtN(r.esp)}</td><td>${fmtN(r.cnt)}</td><td class="${r.dif < 0 ? 'neg' : r.dif > 0 ? 'pos' : ''}">${r.dif > 0 ? '+' : ''}${fmtN(r.dif)}</td><td><span class="tag ${STATUS[r.status][1]}">${STATUS[r.status][0]}</span></td>${cr ? `<td>${r.naRegra === true ? 'Sim' : r.naRegra === false ? '<span class="tag bad">Não</span>' : '–'}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
 }
 
 export function textoRelatorio(inv, ls, a) {
@@ -150,12 +156,52 @@ export function textoRelatorio(inv, ls, a) {
   return t;
 }
 
-function nota(box, inv, ls, a) {
-  const txt = textoRelatorio(inv, ls, a);
-  box.innerHTML = `<div class="cartao"><div class="linha gap"><button class="btn" id="imp">🖨 Imprimir ${inv.tipo === 'transferencia' ? 'nota de transferência' : 'relatório'}</button><button class="btn sec" id="cp">Copiar texto</button><a class="btn sec" id="mt" href="#">✉ E-mail</a></div></div><pre class="rel">${esc(txt)}</pre>`;
+function nota(box, inv, ls, a, regra) {
+  const txt = textoRelatorio(inv, ls, a), nf = inv.tipo === 'transferencia';
+  const assunto = TIPOS[inv.tipo] + ': ' + inv.nome, arq = (nf ? 'transferencia-' : 'resumo-') + String(inv.nome).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() + '.pdf';
+  box.innerHTML = `<div class="cartao"><div class="linha gap"><button class="btn" id="pdf">⬇ Baixar PDF</button><button class="btn" id="env">✉ Enviar por e-mail</button><button class="btn sec" id="imp">🖨 Imprimir ${nf ? 'nota de transferência' : 'relatório'}</button><button class="btn sec" id="cp">Copiar texto</button></div><p class="mu">O PDF é gerado no seu aparelho, sem internet. No celular, "Enviar por e-mail" abre o menu de compartilhar com o PDF anexado; no computador, baixa o PDF e abre o seu programa de e-mail para você anexar.</p></div><pre class="rel">${esc(txt)}</pre>`;
+  const gerar = () => montarPdf(inv, ls, a, regra).blob();
   $('#cp', box).onclick = () => navigator.clipboard?.writeText(txt).then(() => toast('Copiado.'), () => toast('Não foi possível copiar.', 'erro'));
-  $('#mt', box).href = `mailto:?subject=${encodeURIComponent(TIPOS[inv.tipo] + ': ' + inv.nome)}&body=${encodeURIComponent(txt.slice(0, 1800))}`;
   $('#imp', box).onclick = () => imprimir(inv, ls, a);
+  $('#pdf', box).onclick = () => { try { baixar(arq, gerar(), 'application/pdf'); toast('PDF gerado.'); } catch (e) { toast('Não foi possível gerar o PDF: ' + e.message, 'erro'); } };
+  $('#env', box).onclick = async () => {
+    let blob; try { blob = gerar(); } catch (e) { toast('Não foi possível gerar o PDF: ' + e.message, 'erro'); return; }
+    const corpo = `Segue o resumo da contagem "${inv.nome}" (${dataHora(Date.now())}). Contado: ${fmtN(a.totCnt)}${a.totEsp ? ` de ${fmtN(a.totEsp)} esperados` : ''}; ${a.cont.falta} com falta, ${a.cont.sobra + a.cont.extra} sobras/fora da lista.`;
+    try { const f = new File([blob], arq, { type: 'application/pdf' }); if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f], title: assunto, text: corpo }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    baixar(arq, blob, 'application/pdf'); toast('PDF baixado. Anexe o arquivo ao e-mail que vai abrir.', 'ok');
+    setTimeout(() => { location.href = `mailto:?subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpo + '\n\n(Anexe o arquivo ' + arq + ' que acabou de ser baixado.)')}`; }, 600);
+  };
+}
+export function montarPdf(inv, ls, a, regra) {
+  const nf = inv.tipo === 'transferencia', agora = dataHora(Date.now());
+  const p = new Pdf({ titulo: (nf ? 'Nota de transferência: ' : 'Resumo de contagem: ') + inv.nome, rodape: 'Gerado pelo CODI em ' + agora + (inv.status === 'fechado' ? ' · inventário fechado' : '') });
+  p.titulo1(nf ? 'Nota de transferência' : 'Resumo de contagem', TIPOS[inv.tipo]);
+  const cab = [['Inventário', inv.nome], ['Situação', inv.status === 'aberto' ? 'Aberto' : 'Fechado'], ['Local', inv.local || '-'], ['Responsável', inv.resp || '-'], ['Criado em', dataHora(inv.criado || Date.now())], ['Emitido em', agora]];
+  if (nf) cab.push(['Origem', inv.origem || '-'], ['Destino', inv.destino || '-']);
+  if (regra) cab.push(['Regra', regra.nome]);
+  p.pares(cab);
+  p.cartoes([[fmtN(a.totCnt), 'contados'], [a.totEsp ? fmtN(a.totEsp) : '–', 'esperados'], [a.cont.falta, 'com falta', a.cont.falta ? [0.78, 0.15, 0.15] : undefined], [a.cont.sobra + a.cont.extra, 'sobras / fora da lista', a.cont.sobra + a.cont.extra ? [0.8, 0.5, 0.05] : undefined], [a.acuracia == null ? '–' : a.acuracia + '%', 'acerto']]);
+  const temRegra = a.linhas.some((r) => r.naRegra !== undefined), sit = (r) => STATUS[r.status][0];
+  const corSit = (v) => (v === 'Falta' ? [0.78, 0.15, 0.15] : v === 'Conferido' ? [0.1, 0.5, 0.3] : [0.8, 0.5, 0.05]);
+  const cr = (r) => (r.naRegra === true ? 'Sim' : r.naRegra === false ? 'Não' : '–');
+  if ((inv.esperado || []).length) {
+    const div = a.linhas.filter((r) => r.status !== 'ok').sort((x, y) => Math.abs(y.dif) - Math.abs(x.dif));
+    p.secao(`Divergências (${div.length}) · ${a.cont.ok} itens conferidos sem diferença`);
+    if (div.length) p.tabela([{ t: 'Item', p: 5 }, { t: 'Código / serial', p: 2.4 }, { t: 'Esperado', p: 1.3, d: 1 }, { t: 'Contado', p: 1.3, d: 1 }, { t: 'Dif.', p: 1, d: 1 }, { t: 'Situação', p: 1.7, cor: corSit }, ...(temRegra ? [{ t: 'Na regra', p: 1.2 }] : [])],
+      div.map((r) => [r.desc, r.serial || r.codigo, r.esp === undefined ? '–' : fmtN(r.esp), fmtN(r.cnt), (r.dif > 0 ? '+' : '') + fmtN(r.dif), sit(r), ...(temRegra ? [cr(r)] : [])]));
+    else p.par('Nenhuma divergência: tudo que foi contado bate com a lista esperada.');
+  } else {
+    p.secao('Contagem por item');
+    p.tabela([{ t: 'Item', p: 6 }, { t: 'Código', p: 2.4 }, { t: 'Quantidade', p: 1.4, d: 1 }, ...(temRegra ? [{ t: 'Na regra', p: 1.2 }] : [])], [...a.linhas].sort((x, y) => x.desc.localeCompare(y.desc)).map((r) => [r.desc, r.codigo || r.serial || '', fmtN(r.cnt), ...(temRegra ? [cr(r)] : [])]));
+  }
+  const ser = ls.filter((l) => l.serial || l.mac).sort((x, y) => String(x.descricao).localeCompare(String(y.descricao)));
+  if (ser.length) {
+    p.secao(`Seriais e MAC lidos (${ser.length})`);
+    if (ser.length > 600) p.par('Lista muito grande para caber no PDF. Use a planilha (Exportar) para ver todos os seriais.');
+    else p.tabela([{ t: 'Item', p: 5 }, { t: 'Serial / MAC', p: 3.4 }, { t: 'Local', p: 2.2 }, { t: 'Hora', p: 1.6 }], ser.map((l) => [l.descricao, l.serial || l.mac, l.local || '', dataHora(l.ts)]));
+  }
+  p.assinaturas(nf ? ['Quem entrega', 'Quem recebe'] : ['Responsável pela contagem', 'Conferente']);
+  return p;
 }
 export function imprimir(inv, ls, a) {
   const por = new Map(); ls.forEach((l) => { const r = por.get(l.descricao) || { q: 0, s: [] }; r.q += l.qtd; if (l.serial || l.mac) r.s.push(l.serial || l.mac); por.set(l.descricao, r); });
