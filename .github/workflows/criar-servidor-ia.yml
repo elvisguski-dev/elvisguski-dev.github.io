@@ -42,14 +42,15 @@ jobs:
         if: steps.seg.outputs.ok == '1'
         run: |
           set +e
-          # 1a tentativa: 2 OCPU / 12 GB. Se nao houver vaga, 2a tentativa menor: 1 OCPU / 6 GB (tambem Always Free; da para aumentar depois).
-          MAX=1 INTERVALO=1 OCPUS=2 MEM=12 bash ia/criar-servidor-ia.sh
-          rc=$?
-          if [ $rc -eq 2 ]; then
-            echo "Sem vaga para 2 OCPU/12 GB. Tentando a versao menor: 1 OCPU/6 GB..."
-            MAX=1 INTERVALO=1 OCPUS=1 MEM=6 bash ia/criar-servidor-ia.sh
+          # Tenta tamanhos diferentes (todos dentro do Always Free: ate 2 OCPU / 12 GB no total). Para no primeiro que der certo.
+          rc=2
+          for cfg in "2 12" "1 6" "2 8"; do
+            set -- $cfg
+            echo "=== Tentando $1 OCPU / $2 GB ==="
+            MAX=1 INTERVALO=1 OCPUS=$1 MEM=$2 bash ia/criar-servidor-ia.sh
             rc=$?
-          fi
+            [ $rc -ne 2 ] && break
+          done
           echo "saida=$rc"
           if [ $rc -eq 0 ]; then gh workflow disable criar-servidor-ia.yml; exit 0; fi
           if [ $rc -eq 2 ]; then
