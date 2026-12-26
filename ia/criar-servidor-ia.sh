@@ -12,7 +12,7 @@ SUB=$(oci network subnet list -c "$TEN" --query 'data[?"prohibit-public-ip-on-vn
 IMG=$(oci compute image list -c "$TEN" --operating-system "Canonical Ubuntu" --operating-system-version "22.04" --shape VM.Standard.A1.Flex --sort-by TIMECREATED --sort-order DESC --query 'data[0].id' --raw-output 2>/dev/null) || IMG=""
 for v in AD SUB IMG; do eval "[ -n \"\${$v}\" ] && [ \"\${$v}\" != null ]" || { echo "ERRO: nao consegui descobrir $v. Me mande esta mensagem."; exit 1; }; done
 echo "Dominio: $AD | Maquina: $OCPUS OCPU, $MEM GB, disco $DISCO GB | Nome: $NOME"
-mkdir -p ~/.ssh; [ -f ~/.ssh/servidor_ia ] || ssh-keygen -q -t ed25519 -N "" -f ~/.ssh/servidor_ia -C "$NOME"
+mkdir -p ~/.ssh; [ -f ~/.ssh/servidor_ia ] || ssh-keygen -q -t rsa -b 4096 -N "" -f ~/.ssh/servidor_ia -C "$NOME"
 [ -f ~/.ssh/servidor_ia.pub ] || { echo "ERRO: nao consegui criar a chave de acesso (ssh-keygen)."; exit 1; }
 for i in $(seq 1 "$MAX"); do
   ja=$(oci compute instance list -c "$TEN" --display-name "$NOME" --query 'data[?"lifecycle-state"!=`TERMINATED`]|length(@)' --raw-output 2>/dev/null || echo 0)
