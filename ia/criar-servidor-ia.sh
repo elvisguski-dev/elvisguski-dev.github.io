@@ -11,7 +11,7 @@ ERR=$(mktemp)
 AD=$(oci iam availability-domain list -c "$TEN" --query 'data[0].name' --raw-output 2>"$ERR") || AD=""
 SUB=$(oci network subnet list -c "$TEN" --query 'data[?"prohibit-public-ip-on-vnic"==`false`]|[0].id' --raw-output 2>>"$ERR") || SUB=""
 IMG=$(oci compute image list -c "$TEN" --operating-system "Canonical Ubuntu" --operating-system-version "22.04" --shape VM.Standard.A1.Flex --sort-by TIMECREATED --sort-order DESC --query 'data[0].id' --raw-output 2>>"$ERR") || IMG=""
-for v in AD SUB IMG; do eval "[ -n \"\${$v}\" ] && [ \"\${$v}\" != null ]" || { echo "ERRO: nao consegui descobrir $v. Me mande esta mensagem."; echo "--- motivo (da Oracle) ---"; head -c 700 "$ERR"; echo; exit 1; }; done
+for v in AD SUB IMG; do eval "[ -n \"\${$v}\" ] && [ \"\${$v}\" != null ]" || { echo "ERRO: nao consegui descobrir $v. Me mande esta mensagem."; echo "--- motivo (da Oracle) ---"; head -c 700 "$ERR"; echo; echo "--- resposta completa ---"; echo "tamanho do id da conta: ${#TEN}"; oci iam availability-domain list -c "$TEN" 2>&1 | head -c 900; echo; exit 1; }; done
 echo "Dominio: $AD | Maquina: $OCPUS OCPU, $MEM GB, disco $DISCO GB | Nome: $NOME"
 mkdir -p ~/.ssh
 if [ -n "${SSH_PUBLIC_KEY:-}" ]; then printf '%s\n' "$SSH_PUBLIC_KEY" > ~/.ssh/servidor_ia.pub; CHAVE_SUA=1  # chave publica sua (a privada fica so com voce)
