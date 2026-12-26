@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Tenta criar sozinho o servidor da IA (Ampere A1, plano Always Free) na Oracle, repetindo ate haver vaga.
 # Rode no "Cloud Shell" da Oracle (icone >_ no topo do console). Nao pede senha nem chave sua; nao grava segredo em lugar nenhum.
-# Ajustes opcionais: OCPUS=2 MEM=12 DISCO=60 INTERVALO=180 MAX=240 bash criar-servidor-ia.sh
+# Ajustes opcionais: OCPUS=2 MEM=12 DISCO=60 INTERVALO=180 MAX=480 bash criar-servidor-ia.sh
 set -u
-NOME="${NOME:-servidor-ia}"; OCPUS="${OCPUS:-2}"; MEM="${MEM:-12}"; DISCO="${DISCO:-60}"; INTERVALO="${INTERVALO:-180}"; MAX="${MAX:-240}"
+NOME="${NOME:-servidor-ia}"; OCPUS="${OCPUS:-2}"; MEM="${MEM:-12}"; DISCO="${DISCO:-60}"; INTERVALO="${INTERVALO:-180}"; MAX="${MAX:-480}"
 command -v oci >/dev/null || { echo "ERRO: abra este programa no Cloud Shell da Oracle (icone >_ no topo da tela)."; exit 1; }
 TEN="${OCI_TENANCY:-$(grep -m1 '^tenancy=' ~/.oci/config 2>/dev/null | cut -d= -f2)}"
 [ -n "$TEN" ] || { echo "ERRO: nao achei o identificador da conta (tenancy)."; exit 1; }
