@@ -25,13 +25,21 @@ jobs:
       SSH_PUBLIC_KEY: ${{ secrets.SSH_PUBLIC_KEY }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Conferir se os segredos ja foram cadastrados
+        id: seg
+        run: |
+          if [ -n "$OCI_CLI_KEY_CONTENT" ] && [ -n "$SSH_PUBLIC_KEY" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "Segredos ainda nao cadastrados: nada a fazer."; fi
+      - if: steps.seg.outputs.ok == '1'
+        uses: actions/checkout@v4
+      - if: steps.seg.outputs.ok == '1'
+        uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Instalar a ferramenta da Oracle
+        if: steps.seg.outputs.ok == '1'
         run: pip install -q oci-cli
       - name: Tentar criar o servidor
+        if: steps.seg.outputs.ok == '1'
         run: |
           set +e
           MAX=5 INTERVALO=50 bash ia/criar-servidor-ia.sh
