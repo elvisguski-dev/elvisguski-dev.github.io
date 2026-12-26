@@ -14,7 +14,7 @@ permissions:
 jobs:
   tentar:
     runs-on: ubuntu-latest
-    timeout-minutes: 9
+    timeout-minutes: 12
     env:
       OCI_CLI_USER: ${{ secrets.OCI_USER }}
       OCI_CLI_TENANCY: ${{ secrets.OCI_TENANCY }}
@@ -42,7 +42,7 @@ jobs:
         if: steps.seg.outputs.ok == '1'
         run: |
           set +e
-          MAX=5 INTERVALO=50 bash ia/criar-servidor-ia.sh
+          MAX=2 INTERVALO=15 bash ia/criar-servidor-ia.sh
           rc=$?
           echo "saida=$rc"
           if [ $rc -eq 0 ]; then gh workflow disable criar-servidor-ia.yml; exit 0; fi
