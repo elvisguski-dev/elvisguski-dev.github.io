@@ -7,11 +7,21 @@ NOME="${NOME:-servidor-ia}"; OCPUS="${OCPUS:-2}"; MEM="${MEM:-12}"; DISCO="${DIS
 command -v oci >/dev/null || { echo "ERRO: abra este programa no Cloud Shell da Oracle (icone >_ no topo da tela)."; exit 1; }
 TEN="${OCI_TENANCY:-$(grep -m1 '^tenancy=' ~/.oci/config 2>/dev/null | cut -d= -f2)}"
 [ -n "$TEN" ] || { echo "ERRO: nao achei o identificador da conta (tenancy)."; exit 1; }
+diagnostico() {
+  K="${OCI_CLI_KEY_CONTENT:-}"
+  echo "tamanho do id da conta: ${#TEN}"
+  echo "forma da chave: bytes=${#K}"
+  echo "  linhas=$(printf '%s\n' "$K" | wc -l)"
+  echo "  tem_BEGIN=$(printf '%s' "$K" | grep -c BEGIN) tem_END=$(printf '%s' "$K" | grep -c END) tem_PRIVATE=$(printf '%s' "$K" | grep -c PRIVATE)"
+  echo "  com_CR=$(printf '%s' "$K" | tr -cd '\r' | wc -c)"
+  oci iam availability-domain list -c "$TEN" 2>&1 | head -c 600
+  echo
+}
 ERR=$(mktemp)
 AD=$(oci iam availability-domain list -c "$TEN" --query 'data[0].name' --raw-output 2>"$ERR") || AD=""
 SUB=$(oci network subnet list -c "$TEN" --query 'data[?"prohibit-public-ip-on-vnic"==`false`]|[0].id' --raw-output 2>>"$ERR") || SUB=""
 IMG=$(oci compute image list -c "$TEN" --operating-system "Canonical Ubuntu" --operating-system-version "22.04" --shape VM.Standard.A1.Flex --sort-by TIMECREATED --sort-order DESC --query 'data[0].id' --raw-output 2>>"$ERR") || IMG=""
-for v in AD SUB IMG; do eval "[ -n \"\${$v}\" ] && [ \"\${$v}\" != null ]" || { echo "ERRO: nao consegui descobrir $v. Me mande esta mensagem."; echo "--- motivo (da Oracle) ---"; head -c 700 "$ERR"; echo; echo "--- resposta completa ---"; echo "tamanho do id da conta: ${#TEN}"; oci iam availability-domain list -c "$TEN" 2>&1 | head -c 900; echo; exit 1; }; done
+for v in AD SUB IMG; do eval "[ -n \"\${$v}\" ] && [ \"\${$v}\" != null ]" || { echo "ERRO: nao consegui descobrir $v. Me mande esta mensagem."; echo "--- motivo (da Oracle) ---"; head -c 700 "$ERR"; echo; echo "--- diagnostico ---"; diagnostico; exit 1; }; done
 echo "Dominio: $AD | Maquina: $OCPUS OCPU, $MEM GB, disco $DISCO GB | Nome: $NOME"
 mkdir -p ~/.ssh
 if [ -n "${SSH_PUBLIC_KEY:-}" ]; then printf '%s\n' "$SSH_PUBLIC_KEY" > ~/.ssh/servidor_ia.pub; CHAVE_SUA=1  # chave publica sua (a privada fica so com voce)
