@@ -5,6 +5,12 @@
 set -u
 NOME="${NOME:-servidor-ia}"; OCPUS="${OCPUS:-2}"; MEM="${MEM:-12}"; DISCO="${DISCO:-60}"; INTERVALO="${INTERVALO:-180}"; MAX="${MAX:-480}"
 command -v oci >/dev/null || { echo "ERRO: abra este programa no Cloud Shell da Oracle (icone >_ no topo da tela)."; exit 1; }
+# Se o segredo da chave foi colado sem as linhas BEGIN/END, recoloca (a chave em si nao muda).
+if [ -n "${OCI_CLI_KEY_CONTENT:-}" ] && ! printf '%s' "$OCI_CLI_KEY_CONTENT" | grep -q 'BEGIN'; then
+  OCI_CLI_KEY_CONTENT="-----BEGIN PRIVATE KEY-----
+$(printf '%s' "$OCI_CLI_KEY_CONTENT" | tr -d '\r')
+-----END PRIVATE KEY-----"; export OCI_CLI_KEY_CONTENT
+fi
 TEN="${OCI_TENANCY:-$(grep -m1 '^tenancy=' ~/.oci/config 2>/dev/null | cut -d= -f2)}"
 [ -n "$TEN" ] || { echo "ERRO: nao achei o identificador da conta (tenancy)."; exit 1; }
 diagnostico() {
