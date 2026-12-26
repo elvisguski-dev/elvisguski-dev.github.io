@@ -12,8 +12,10 @@ SUB=$(oci network subnet list -c "$TEN" --query 'data[?"prohibit-public-ip-on-vn
 IMG=$(oci compute image list -c "$TEN" --operating-system "Canonical Ubuntu" --operating-system-version "22.04" --shape VM.Standard.A1.Flex --sort-by TIMECREATED --sort-order DESC --query 'data[0].id' --raw-output 2>/dev/null) || IMG=""
 for v in AD SUB IMG; do eval "[ -n \"\${$v}\" ] && [ \"\${$v}\" != null ]" || { echo "ERRO: nao consegui descobrir $v. Me mande esta mensagem."; exit 1; }; done
 echo "Dominio: $AD | Maquina: $OCPUS OCPU, $MEM GB, disco $DISCO GB | Nome: $NOME"
-mkdir -p ~/.ssh; [ -f ~/.ssh/servidor_ia ] || ssh-keygen -q -t rsa -b 4096 -N "" -f ~/.ssh/servidor_ia -C "$NOME"
-[ -f ~/.ssh/servidor_ia.pub ] || { echo "ERRO: nao consegui criar a chave de acesso (ssh-keygen)."; exit 1; }
+mkdir -p ~/.ssh
+if [ -n "${SSH_PUBLIC_KEY:-}" ]; then printf '%s\n' "$SSH_PUBLIC_KEY" > ~/.ssh/servidor_ia.pub; CHAVE_SUA=1  # chave publica sua (a privada fica so com voce)
+else CHAVE_SUA=0; [ -f ~/.ssh/servidor_ia ] || ssh-keygen -q -t rsa -b 4096 -N "" -f ~/.ssh/servidor_ia -C "$NOME"; fi
+[ -s ~/.ssh/servidor_ia.pub ] || { echo "ERRO: nao consegui preparar a chave de acesso."; exit 1; }
 for i in $(seq 1 "$MAX"); do
   ja=$(oci compute instance list -c "$TEN" --display-name "$NOME" --query 'data[?"lifecycle-state"!=`TERMINATED`]|length(@)' --raw-output 2>/dev/null || echo 0)
   if [ "${ja:-0}" != "0" ]; then echo "Ja existe um servidor chamado $NOME. Nada a fazer."; exit 0; fi
@@ -25,7 +27,7 @@ for i in $(seq 1 "$MAX"); do
     echo "CRIADO na tentativa $i. Aguardando ligar..."; ip=""
     for k in $(seq 1 30); do sleep 10; ip=$(oci compute instance list-vnics --instance-id "$id" --query 'data[0]."public-ip"' --raw-output 2>/dev/null || true); [ -n "$ip" ] && [ "$ip" != null ] && break; done
     echo "=============================================="; echo "SERVIDOR CRIADO. IP publico: ${ip:-(ainda nao apareceu, veja em Compute > Instances)}"
-    echo "Chave privada para baixar do Cloud Shell: ~/.ssh/servidor_ia  (menu do Cloud Shell > Download)"; echo "=============================================="; exit 0
+    [ "$CHAVE_SUA" = 1 ] && echo "Acesso com a SUA chave privada (a que combina com a chave publica cadastrada)." || echo "Chave privada para baixar do Cloud Shell: ~/.ssh/servidor_ia  (menu do Cloud Shell > Download)"; echo "=============================================="; exit 0
   fi
   if printf '%s' "$out" | grep -qiE 'out of (host )?capacity|InternalError|TooManyRequests|LimitExceeded.*capacity|\b500\b|\b429\b'; then
     echo "$(date +%H:%M:%S) tentativa $i: sem vaga ainda. Nova tentativa em ${INTERVALO}s..."; sleep "$INTERVALO"
