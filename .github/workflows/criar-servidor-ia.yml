@@ -46,5 +46,9 @@ jobs:
           rc=$?
           echo "saida=$rc"
           if [ $rc -eq 0 ]; then gh workflow disable criar-servidor-ia.yml; exit 0; fi
-          if [ $rc -eq 2 ]; then exit 0; fi
+          if [ $rc -eq 2 ]; then
+            # sem vaga: chama a proxima rodada (nao depende do agendamento do GitHub, que pode atrasar)
+            gh workflow run criar-servidor-ia.yml --ref "${GITHUB_REF_NAME}" || echo "aviso: nao consegui chamar a proxima rodada (o agendamento cobre)"
+            exit 0
+          fi
           exit $rc
